@@ -8,10 +8,18 @@
 - name: Create "{{ database }}" database.
   mysql_db: name={{ database }} state=present
 
+# Write to .tmp and rename: a failed or interrupted decrypt must not leave a partial
+# .sql that "creates" would skip next time.
 - name: Decrypt and decompress "{{ database }}" database backup.
-  shell: gpg --decrypt {{ mysql_restore_dir }}/{{ database }}{{ mysql_restore_s3_backup_extension }} | gunzip > {{ mysql_restore_dir }}/{{ database }}.sql
+  shell: >
+    set -o pipefail;
+    {{ ('age --decrypt -i ' ~ mysql_restore_age_identity_dest) if mysql_restore_age else 'gpg --decrypt' }}
+    {{ mysql_restore_dir }}/{{ database }}{{ mysql_restore_s3_backup_extension }} | gunzip > {{ mysql_restore_dir }}/{{ database }}.sql.tmp
+    && mv {{ mysql_restore_dir }}/{{ database }}.sql.tmp {{ mysql_restore_dir }}/{{ database }}.sql
+    || { rm -f {{ mysql_restore_dir }}/{{ database }}.sql.tmp; exit 1; }
   args:
     creates: "{{ mysql_restore_dir }}/{{ database }}.sql"
+    executable: /bin/bash
   register: mysql_restore_s3_decompress_result
 
 - name: Remove compressed "{{ database }}" database file.
