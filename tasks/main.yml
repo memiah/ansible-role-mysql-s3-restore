@@ -1,5 +1,5 @@
 ---
-- include: gpg.yml
+- include_tasks: gpg.yml
   when: mysql_restore_gpg_secret_key != False
 
 - set_fact: mysql_restore_dir_realpath={{ mysql_restore_dir.rstrip('/') | realpath }}
@@ -49,7 +49,34 @@
 
 - set_fact: mysql_restore_imported={{ mysql_restore_imported_result.stdout_lines | default([]) }}
 
-- include: restore.yml
-  with_items: "{{ mysql_restore_databases | difference(mysql_restore_imported) }}"
-  loop_control:
-    loop_var: database
+- set_fact:
+    mysql_restore_pending: "{{ mysql_restore_databases | difference(mysql_restore_imported) }}"
+    mysql_restore_age: "{{ mysql_restore_s3_backup_extension.endswith('.age') }}"
+
+# The age key is only needed when something is restored, not on every provision.
+- name: Check an age identity is set for ".age" backups.
+  fail:
+    msg: "mysql_restore_s3_backup_extension is {{ mysql_restore_s3_backup_extension }} but mysql_restore_age_identity is not set."
+  when: mysql_restore_age and mysql_restore_pending | length > 0 and not mysql_restore_age_identity
+
+- name: Install age.
+  package: name=age state=present
+  when: mysql_restore_age and mysql_restore_pending | length > 0
+
+- block:
+    # Piped via stdin, not the copy module: with pipelining on, the key is not staged in a temp file on disk.
+    - name: Write age identity for decrypting backups.
+      shell: umask 077; cat > {{ mysql_restore_age_identity_dest }}
+      args:
+        stdin: "{{ mysql_restore_age_identity }}"
+      no_log: true
+      when: mysql_restore_age and mysql_restore_pending | length > 0
+
+    - include_tasks: restore.yml
+      with_items: "{{ mysql_restore_pending }}"
+      loop_control:
+        loop_var: database
+
+  always:
+    - name: Remove age identity.
+      file: path={{ mysql_restore_age_identity_dest }} state=absent

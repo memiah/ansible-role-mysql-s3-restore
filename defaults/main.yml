@@ -25,5 +25,14 @@ mysql_restore_s3_bucket_parent: False
 mysql_restore_s3_backup_extension: ".sql.gz.gpg"
 
 mysql_restore_gpg_secret_key: False
+# Old location of the GPG key file. The key is now imported from memory and any
+# file left here by earlier versions is removed.
 mysql_restore_gpg_secret_dest: "~/{{ mysql_restore_name }}-gpg.asc"
+
+# age private key (identity) to decrypt ".age" backups. Only needed when there is
+# something to restore. It is piped (not copied) into a 0600 file in /run (tmpfs,
+# root only) for the restore, and removed afterwards, even if the restore fails.
+# With pipelining on, it is never staged in a temp file on disk.
+mysql_restore_age_identity: False
+mysql_restore_age_identity_dest: "/run/.{{ mysql_restore_name }}-age-identity"
 

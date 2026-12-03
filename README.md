@@ -114,15 +114,26 @@ compressed with GZ and encrypted with GPG. Each filename should be of the format
 
     mysql_restore_s3_backup_extension: ".sql.gz.gpg"
 
-Extension used by the backups stored in s3.
+Extension used by the backups stored in s3. Use `.sql.gz.age` for backups encrypted with
+[age](https://age-encryption.org) (see `mysql_restore_age_identity`).
 
     mysql_restore_gpg_secret_key: False
 
-GPG secret key that the backups are encrypted for.
+GPG secret key that the backups are encrypted for, imported into the keyring.
 
     mysql_restore_gpg_secret_dest: "~/{{ mysql_restore_name }}-gpg.asc"
 
-Location used to store the GPG secret key.
+Key file written by earlier versions of this role. It is now removed if found.
+
+    mysql_restore_age_identity: False
+    mysql_restore_age_identity_dest: "/run/.{{ mysql_restore_name }}-age-identity"
+
+age private key (identity) to decrypt `.age` backups, e.g. a post-quantum key made with
+`age-keygen -pq`. Only needed when there is something to restore. It is written to
+`mysql_restore_age_identity_dest` (mode 0600, in /run: tmpfs, root only) only for the
+restore and removed afterwards, even if the restore fails. It is piped in rather than copied,
+so with pipelining on it is not staged in a temp file on the server's disk. The role installs `age`
+(EPEL on EL9).
 
 Dependencies
 ------------
